@@ -1,36 +1,27 @@
-const hre = require("hardhat");
+import { ethers } from "hardhat";
+import fs from "node:fs";
+
+async function deployContract(name) {
+  const Factory = await ethers.getContractFactory(name);
+  const contract = await Factory.deploy();
+  await contract.waitForDeployment();
+  const address = await contract.getAddress();
+  console.log(`${name} deployed to: ${address}`);
+  return address;
+}
 
 async function main() {
-  const [deployer] = await hre.ethers.getSigners();
+  const [deployer] = await ethers.getSigners();
   console.log("Deploying CIVITAS contracts with account:", deployer.address);
 
-  // 1. GreenCoin
-  const GreenCoin = await hre.ethers.getContractFactory("GreenCoin");
-  const greenCoin = await GreenCoin.deploy();
-  await greenCoin.deployed();
-  console.log("✅ GreenCoin deployed to:", greenCoin.address);
-
-  // 2. SolarVerification
-  const SolarVerification = await hre.ethers.getContractFactory("SolarVerification");
-  const solarVerification = await SolarVerification.deploy();
-  await solarVerification.deployed();
-  console.log("✅ SolarVerification deployed to:", solarVerification.address);
-
-  // 3. SubsidyRegistry
-  const SubsidyRegistry = await hre.ethers.getContractFactory("SubsidyRegistry");
-  const subsidyRegistry = await SubsidyRegistry.deploy();
-  await subsidyRegistry.deployed();
-  console.log("✅ SubsidyRegistry deployed to:", subsidyRegistry.address);
-
-  // Save addresses for frontend
-  const fs = require("fs");
   const addresses = {
-    GreenCoin: greenCoin.address,
-    SolarVerification: solarVerification.address,
-    SubsidyRegistry: subsidyRegistry.address,
+    GreenCoin: await deployContract("GreenCoin"),
+    SolarVerification: await deployContract("SolarVerification"),
+    SubsidyRegistry: await deployContract("SubsidyRegistry"),
   };
+
   fs.writeFileSync("deployedAddress.json", JSON.stringify(addresses, null, 2));
-  console.log("\n📄 Addresses saved to deployedAddress.json");
+  console.log("Addresses saved to deployedAddress.json");
 }
 
 main().catch((error) => {

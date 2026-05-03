@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional
 
 class UserBase(BaseModel):
     wallet_address: str
@@ -28,7 +28,12 @@ class ReadingCreate(ReadingBase):
 
 class ReadingSchema(ReadingBase):
     id: int
+    timestamp: float
     is_anomaly: bool
+    reason: Optional[str] = None
+    source: Optional[str] = None
+    coin_delta: Optional[float] = None
+    balance: Optional[float] = None
     ipfs_hash: Optional[str] = None
     blockchain_tx: Optional[str] = None
 

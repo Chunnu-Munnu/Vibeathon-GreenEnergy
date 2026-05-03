@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.8;
 
-contract SolarVerification {
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+contract SolarVerification is Ownable {
     struct Verification {
         address household;
         uint256 kwh;
@@ -15,13 +17,15 @@ contract SolarVerification {
 
     event VerificationStored(address indexed household, uint256 kwh, bool isValid);
 
+    constructor() Ownable(msg.sender) {}
+
     function storeVerification(
         address _household,
         uint256 _kwh,
         uint256 _timestamp,
         string memory _ipfsHash,
         bool _isValid
-    ) public {
+    ) public onlyOwner {
         verifications[nextVerificationId] = Verification(
             _household,
             _kwh,

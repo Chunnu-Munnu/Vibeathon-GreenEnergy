@@ -4,6 +4,7 @@ import {
   Tooltip, Legend, ResponsiveContainer, ReferenceLine, Scatter
 } from 'recharts'
 import { ShieldCheck } from 'lucide-react'
+import { apiGet } from '../api/client'
 
 // --- Mock Data Generation ---
 function generateAnalyticsData(days = 30) {
@@ -32,24 +33,18 @@ export default function Analytics() {
   const [period, setPeriod] = useState('7D')
   const [dbData, setDbData] = useState([])
   const [loading, setLoading] = useState(true)
-  const user = JSON.parse(localStorage.getItem('civitas_user') || '{}')
-
   useEffect(() => {
     const fetchAnalytics = async () => {
       try {
-        const response = await fetch(`http://localhost:8000/api/readings/all`)
-        if (response.ok) {
-          const result = await response.json()
-          // Map backend data to chart format
-          const chartData = result.map((r, i) => ({
-            t: new Date(r.timestamp).toLocaleTimeString([], { hour: '2d', minute: '2d' }),
-            actual: r.power,
-            expected: r.power * (0.9 + Math.random() * 0.2), // Comparison baseline
-            irradiance: 75 + Math.random() * 15,
-            anomaly: r.is_anomaly ? r.power : null
-          })).reverse()
-          setDbData(chartData)
-        }
+        const result = await apiGet('/api/readings/all')
+        const chartData = result.map(r => ({
+          t: new Date((r.timestamp || 0) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          actual: r.power,
+          expected: r.power * (0.9 + Math.random() * 0.2),
+          irradiance: 75 + Math.random() * 15,
+          anomaly: r.is_anomaly ? r.power : null
+        })).reverse()
+        setDbData(chartData)
       } catch (err) {
         console.error("Backend offline, using historical simulation")
       } finally {

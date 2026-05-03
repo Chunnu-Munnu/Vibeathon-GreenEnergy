@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react'
-import { Users, ShieldAlert, CheckCircle, XCircle, Download, Filter, Building2, FileText } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { Building2, CheckCircle, Download, Filter, ShieldAlert, Users } from 'lucide-react'
+import { apiGet } from '../api/client'
+import { formatTime } from '../utils/format'
 
 function StatusChip({ status }) {
   const map = {
@@ -8,13 +10,14 @@ function StatusChip({ status }) {
     flagged: 'bg-red-500/10 text-red-400',
   }
   return (
-    <span className={`px-2 py-0.5 rounded text-xs font-semibold capitalize ${map[status] || map.pending}`}>{status || 'active'}</span>
+    <span className={`px-2 py-0.5 rounded text-xs font-semibold capitalize ${map[status] || map.pending}`}>
+      {status || 'active'}
+    </span>
   )
 }
 
-function SeverityChip({ s }) {
-  const map = { High: 'text-red-400 bg-red-500/10', Medium: 'text-yellow-400 bg-yellow-500/10', Low: 'text-blue-400 bg-blue-500/10' }
-  return <span className={`px-2 py-0.5 rounded text-xs font-semibold ${map[s] || map.Low}`}>{s}</span>
+function csvCell(value) {
+  return `"${String(value ?? '').replaceAll('"', '""')}"`
 }
 
 export default function AdminPortal() {
@@ -25,32 +28,43 @@ export default function AdminPortal() {
   useEffect(() => {
     const fetchAdminData = async () => {
       try {
-        const [uRes, aRes] = await Promise.all([
-          fetch('http://localhost:8000/api/admin/users'),
-          fetch('http://localhost:8000/api/admin/anomalies')
+        const [users, anomalyRows] = await Promise.all([
+          apiGet('/api/admin/users'),
+          apiGet('/api/admin/anomalies')
         ])
-        if (uRes.ok) setHouseholds(await uRes.json())
-        if (aRes.ok) setAnomalies(await aRes.json())
+        setHouseholds(users)
+        setAnomalies(anomalyRows)
       } catch (err) {
-        console.error("Admin fetch failed")
+        console.error('Admin fetch failed')
       } finally {
         setLoading(false)
       }
     }
+
     fetchAdminData()
     const interval = setInterval(fetchAdminData, 10000)
     return () => clearInterval(interval)
   }, [])
 
   const exportAudit = () => {
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + "ID,Timestamp,Power(mW),Status,On-Chain TX\n"
-      + anomalies.map(a => `${a.id},${a.timestamp},${a.power},${a.is_anomaly ? 'FLAGGED' : 'VERIFIED'},${a.blockchain_tx}`).join("\n")
-    
+    const rows = [
+      ['ID', 'Timestamp', 'Voltage(V)', 'Power(W)', 'Source', 'Reason', 'Coin Delta', 'On-Chain TX'],
+      ...anomalies.map(a => [
+        a.id,
+        new Date((a.timestamp || 0) * 1000).toISOString(),
+        a.voltage,
+        a.power,
+        a.source,
+        a.reason,
+        a.coin_delta,
+        a.blockchain_tx || ''
+      ])
+    ]
+    const csvContent = `data:text/csv;charset=utf-8,${rows.map(row => row.map(csvCell).join(',')).join('\n')}`
     const encodedUri = encodeURI(csvContent)
-    const link = document.createElement("a")
-    link.setAttribute("href", encodedUri)
-    link.setAttribute("download", `civitas_audit_${new Date().toISOString().slice(0,10)}.csv`)
+    const link = document.createElement('a')
+    link.setAttribute('href', encodedUri)
+    link.setAttribute('download', `civitas_audit_${new Date().toISOString().slice(0, 10)}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -58,7 +72,7 @@ export default function AdminPortal() {
 
   const stats = {
     total: households.length,
-    approved: households.length, // Logic: all registered for now
+    approved: households.length,
     pending: 0,
     flagged: anomalies.length,
   }
@@ -73,26 +87,24 @@ export default function AdminPortal() {
 
   return (
     <div className="p-8 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-bold text-white">Government / Admin Portal</h2>
-          <p className="text-gray-400 text-sm mt-1">Live Evidence Board · Blockchain Audit · Subsidy Oversight</p>
+          <p className="text-gray-400 text-sm mt-1">Live evidence board | Blockchain audit | Subsidy oversight</p>
         </div>
-        <button 
+        <button
           onClick={exportAudit}
           className="flex items-center gap-2 px-4 py-2 rounded-lg bg-civitas-gold text-[#0A1628] font-semibold text-sm hover:scale-105 transition-all shadow-lg shadow-yellow-500/10"
         >
-          <Download size={16} /> Export Audit Report (CSV)
+          <Download size={16} /> Export Audit CSV
         </button>
       </div>
 
-      {/* Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: 'Active Users', value: stats.total, icon: <Users size={18} />, color: 'text-blue-400', bg: 'bg-blue-500/10' },
           { label: 'Verified Nodes', value: stats.approved, icon: <CheckCircle size={18} />, color: 'text-civitas-green', bg: 'bg-emerald-500/10' },
-          { label: 'Compliance Rate', value: '98.2%', icon: <Filter size={18} />, color: 'text-yellow-400', bg: 'bg-yellow-500/10' },
+          { label: 'Pending Review', value: stats.pending, icon: <Filter size={18} />, color: 'text-yellow-400', bg: 'bg-yellow-500/10' },
           { label: 'Fraud Alerts', value: stats.flagged, icon: <ShieldAlert size={18} />, color: 'text-red-400', bg: 'bg-red-500/10' },
         ].map((c, i) => (
           <div key={i} className="bg-[#0F1F3D] border border-[#1E3A5F] rounded-2xl p-5">
@@ -106,7 +118,6 @@ export default function AdminPortal() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Households */}
         <div className="lg:col-span-2 bg-[#0F1F3D] border border-[#1E3A5F] rounded-2xl overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1E3A5F] flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -118,15 +129,17 @@ export default function AdminPortal() {
             <table className="w-full text-sm">
               <thead className="bg-[#0A1628]/50 text-gray-500">
                 <tr>
-                  {['Wallet Address', 'GreenCoins', 'Status', 'Last Seeded'].map(h => (
+                  {['Wallet Address', 'GreenCoins', 'Status', 'Last Seen'].map(h => (
                     <th key={h} className="px-4 py-3 text-left font-medium text-[10px] uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1E3A5F]">
-                {households.map(h => (
+                {households.length === 0 ? (
+                  <tr><td colSpan="4" className="p-8 text-center text-gray-600 text-sm italic">No registered nodes yet.</td></tr>
+                ) : households.map(h => (
                   <tr key={h.id} className="hover:bg-white/2 transition-colors">
-                    <td className="px-4 py-3 text-white font-mono text-xs">{h.wallet_address.slice(0,6)}...{h.wallet_address.slice(-4)}</td>
+                    <td className="px-4 py-3 text-white font-mono text-xs">{h.wallet_address.slice(0, 6)}...{h.wallet_address.slice(-4)}</td>
                     <td className="px-4 py-3 text-civitas-gold font-mono text-sm">{h.green_coins.toFixed(4)} GRN</td>
                     <td className="px-4 py-3"><StatusChip status="approved" /></td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{new Date().toLocaleDateString()}</td>
@@ -137,7 +150,6 @@ export default function AdminPortal() {
           </div>
         </div>
 
-        {/* Live Anomaly Feed */}
         <div className="bg-[#0F1F3D] border border-[#1E3A5F] rounded-2xl overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1E3A5F] flex items-center gap-2">
             <ShieldAlert size={16} className="text-red-400" />
@@ -148,17 +160,19 @@ export default function AdminPortal() {
               <div className="p-8 text-center text-gray-600 text-sm italic">No fraud evidence detected. System clean.</div>
             ) : anomalies.map(a => (
               <div key={a.id} className="p-4 space-y-2 group hover:bg-red-500/5 transition-colors">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <span className="text-[10px] font-mono text-gray-500">ID: {a.id}</span>
-                  <SeverityChip s="High" />
+                  <span className="px-2 py-0.5 rounded text-xs font-semibold text-red-400 bg-red-500/10">High</span>
                 </div>
                 <p className="text-white text-xs leading-relaxed">
-                  Artificial generation detected: <span className="text-red-400 font-bold">{a.power} mW</span> reported during low-light conditions.
+                  {a.reason || 'Anomalous generation detected.'}
                 </p>
-                <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono">
-                  <span>{new Date(a.timestamp).toLocaleTimeString()}</span>
-                  <span className="text-blue-400">TX: {a.blockchain_tx?.slice(0,8)}...</span>
-                </div>
+                <p className="text-gray-500 text-[10px] font-mono">
+                  {formatTime(a.timestamp)} | {Number(a.voltage || 0).toFixed(3)}V | {Number(a.power || 0).toFixed(3)}W
+                </p>
+                <p className="text-blue-400 text-[10px] font-mono">
+                  TX: {a.blockchain_tx ? `${a.blockchain_tx.slice(0, 10)}...` : 'pending'}
+                </p>
               </div>
             ))}
           </div>

@@ -11,7 +11,12 @@ contract GreenCoin is ERC20, Ownable {
         _mint(to, amount);
     }
 
-    function burn(address from, uint256 amount) public {
+    function burn(uint256 amount) public {
+        _burn(msg.sender, amount);
+    }
+
+    function burnFrom(address from, uint256 amount) public {
+        _spendAllowance(from, msg.sender, amount);
         _burn(from, amount);
     }
 }
